@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, viewport-fit=cover">
+    <title>WiFi & Barcode Scanner</title>
+    <!-- Library QuaggaJS untuk barcode scanning -->
+    <script src="https://cdn.jsdelivr.net/npm/quagga@0.12.1/dist/quagga.min.js"></script>
+    <!-- Font Awesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'Poppins', system-ui, -apple-system, sans-serif;
+            transition: background-color 0.4s cubic-bezier(0.2, 0.9, 0.4, 1.1), color 0.3s ease;
+        }
+
+        /* TEMA DARK (Hitam - Putih) */
+        body.theme-dark {
+            background-color: #000000;
+            color: #ffffff;
+        }
+        body.theme-dark .card,
+        body.theme-dark .scanner-panel,
+        body.theme-dark button:not(.theme-toggle):not(.clear-history):not(.history-reuse):not(.btn-stop-scan),
+        body.theme-dark .history-list li {
+            background-color: #121212;
+            border-color: #2a2a2a;
+        }
+        body.theme-dark button {
+            background-color: #1f1f1f;
+            color: white;
+        }
+        body.theme-dark .scanner-panel {
+            background: #0a0a0a;
+            border: 1px solid #2c2c2c;
+        }
+
+        /* TEMA LIGHT (Putih - Biru) */
+        body.theme-light {
+            background-color: #f5f9ff;
+            color: #0066cc;
+        }
+        body.theme-light .card,
+        body.theme-light .scanner-panel,
+        body.theme-light button:not(.theme-toggle):not(.clear-history):not(.history-reuse):not(.btn-stop-scan),
+        body.theme-light .history-list li {
+            background-color: #ffffff;
+            border-color: #cce4ff;
+            box-shadow: 0 4px 12px rgba(0,102,204,0.08);
+        }
+        body.theme-light button {
+            background-color: #eef4ff;
+            color: #0066cc;
+            border: 1px solid #b8d4ff;
+        }
+        body.theme-light .scanner-panel {
+            background: #ffffff;
+            border: 1px solid #b8d4ff;
+        }
+        body.theme-light .history-list li {
+            border-bottom: 1px solid #d9e8ff;
+        }
+
+        /* LOADING SCREEN DENGAN VIDEO */
+        #loading-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 9999;
+            background: #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.8s ease-out, visibility 0.8s ease-out;
+        }
+        #loading-video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+        .loading-overlay {
+            position: relative;
+            z-index: 10;
+            text-align: center;
+            background: rgba(0,0,0,0.65);
+            backdrop-filter: blur(8px);
+            padding: 16px 32px;
+            border-radius: 80px;
+            font-weight: bold;
+            letter-spacing: 1px;
+            animation: pulseText 1.5s infinite;
+        }
+        @keyframes pulseText {
+            0% { opacity: 0.6; transform: scale(1);}
+            100% { opacity: 1; transform: scale(1.02);}
+        }
+        .loading-overlay i {
+            margin-right: 12px;
+            font-size: 1.6rem;
+        }
+
+        /* APP utama */
+        #app {
+            display: none;
+            max-width: 680px;
+            margin: 0 auto;
+            padding: 20px 18px 90px 18px;
+            animation: fadeInUp 0.6s cubic-bezier(0.2, 0.9, 0.4, 1.1);
+        }
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* HEADER */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            flex-wrap: wrap;
+            margin-bottom: 24px;
+            padding-bottom: 12px;
+            border-bottom: 2px solid currentColor;
+            transition: all 0.3s;
+        }
+        h1 {
+            font-size: 1.9rem;
+            background: linear-gradient(135deg, currentColor 0%, #3a86ff 100%);
+            background-clip: text;
+            -webkit-background-clip: text;
+            color: transparent;
+            text-shadow: none;
+        }
+        body.theme-dark h1 {
+            background: linear-gradient(135deg, #fff, #aaa);
+            background-clip: text;
+            -webkit-background-clip: text;
+        }
+        .app-maker {
+            font-size: 0.8rem;
+            opacity: 0.8;
+            margin-top: 5px;
+            font-style: italic;
+        }
+        .theme-toggle {
+            background: none;
+            border: 2px solid currentColor;
+            border-radius: 60px;
+            padding: 8px 18px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .theme-toggle:hover {
+            transform: scale(0.96);
+        }
+
+        /* MENU */
+        .menu-grid {
+            display: flex;
+            gap: 20px;
+            margin: 30px 0 28px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .menu-btn {
+            flex: 1;
+            min-width: 150px;
+            border: none;
+            border-radius: 48px;
+            padding: 18px 12px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            transition: all 0.25s ease;
+            backdrop-filter: blur(4px);
+        }
+        .menu-btn:active {
+            transform: scale(0.96);
+        }
+        .menu-btn i {
+            font-size: 1.6rem;
+        }
+
+        /* SCANNER PANEL */
+        .scanner-panel {
+            border-radius: 42px;
+            padding: 20px;
+            margin: 20px 0;
+            transition: all 0.3s ease;
+            animation: slideDown 0.4s ease;
+        }
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        #scanner-container {
+            width: 100%;
+            min-height: 300px;
+            background: rgba(0,0,0,0.2);
+            border-radius: 32px;
+            overflow: hidden;
+            position: relative;
+            margin: 15px 0;
+        }
+        .scan-result {
+            padding: 14px;
+            border-radius: 28px;
+            margin-top: 15px;
+            font-weight: 500;
+            transition: all 0.2s;
+            animation: fadeResult 0.4s;
+        }
+        @keyframes fadeResult {
+            from { opacity: 0; transform: translateY(8px);}
+            to { opacity: 1; transform: translateY(0);}
+        }
+        .btn-stop-scan {
+            background: #dc2f02;
+            margin-top: 12px;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 40px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn-stop-scan:hover {
+            background: #b91c00;
+            transform: scale(0.97);
+        }
+        .wifi-detail {
+            font-family: monospace;
+            background: rgba(0,0,0,0.6);
+            padding: 14px;
+            border-radius: 28px;
+            margin: 12px 0;
+            backdrop-filter: blur(5px);
+        }
+
+        /* HISTORY SECTION */
+        .history-section {
+            margin-top: 48px;
+            transition: all 0.3s;
+        }
+        .history-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 18px;
+        }
+        .clear-history {
+            background: none;
+            border: 1px solid currentColor;
+            padding: 6px 18px;
+            border-radius: 40px;
+            cursor: pointer;
+            transition: all 0.25s;
+        }
+        .clear-history:active {
+            transform: scale(0.94);
+        }
+        .history-list {
+            list-style: none;
+            max-height: 340px;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+        .history-list li {
+            margin: 12px 0;
+            padding: 14px 18px;
+            border-radius: 28px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            transition: all 0.25s ease;
+            animation: listPop 0.3s cubic-bezier(0.2, 0.9, 0.6, 1.1);
+        }
+        @keyframes listPop {
+            from {
+                opacity: 0;
+                transform: translateX(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+        .history-list li:hover {
+            transform: translateX(5px);
+        }
+        .history-type {
+            font-weight: bold;
+            background: #0066cc33;
+            padding: 5px 14px;
+            border-radius: 40px;
+            font-size: 0.7rem;
+        }
+        .history-value {
+            flex: 1;
+            margin-left: 14px;
+            font-size: 0.85rem;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .history-reuse {
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 1.2rem;
+            transition: transform 0.2s;
+        }
+        .history-reuse:active {
+            transform: rotate(30deg);
+        }
+
+        /* Animasi hapus history */
+        .history-remove-animation {
+            animation: fadeOutLeft 0.35s forwards !important;
+        }
+        @keyframes fadeOutLeft {
+            from {
+                opacity: 1;
+                transform: translateX(0);
+            }
+            to {
+                opacity: 0;
+                transform: translateX(-40px);
+                display: none;
+            }
+        }
+
+        /* Toast custom */
+        .custom-toast {
+            position: fixed;
+            bottom: 30px;
+            left: 20px;
+            right: 20px;
+            background: #1e2a3a;
+            color: white;
+            padding: 14px 20px;
+            border-radius: 60px;
+            text-align: center;
+            z-index: 2000;
+            font-weight: 500;
+            backdrop-filter: blur(12px);
+            animation: toastIn 0.3s ease forwards;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+        }
+        @keyframes toastIn {
+            from { opacity: 0; transform: translateY(30px);}
+            to { opacity: 1; transform: translateY(0);}
+        }
+        footer {
+            text-align: center;
+            margin-top: 35px;
+            font-size: 0.7rem;
+            opacity: 0.7;
+        }
+        button {
+            cursor: pointer;
+        }
+        .hidden {
+            display: none;
+        }
+        @media (max-width: 500px) {
+            .menu-btn { padding: 14px 6px; font-size: 0.9rem; min-width: 130px;}
+        }
+    </style>
+</head>
+<body class="theme-dark">
+    <!-- LOADING SCREEN dengan VIDEO CUSTOM MP4 (ganti src dengan file video mu) -->
+    <div id="loading-screen">
+        <video id="loading-video" autoplay muted playsinline>
+            <!-- GANTI URL INI DENGAN VIDEO MP4 CUSTOM KAMU (bisa link eksternal atau lokal) -->
+            <source src="https://files.catbox.moe/lyjy4e.mp4" type="video/mp4">
+            <!-- jika tidak ada video gunakan fallback, tetap berjalan -->
+        </video>
+        <div class="loading-overlay">
+            <i class="fas fa-qrcode fa-fw"></i> ScannerPRO • Memulai Scanner
+        </div>
+    </div>
+
+    <!-- MAIN APP -->
+    <div id="app">
+        <div class="header">
+            <div>
+                <h1>⚡ ScannerPRO</h1>
+                <div class="app-maker"><i class="fas fa-code-branch"></i> Creator: <strong>Nanda Saputra</strong></div>
+            </div>
+            <button id="themeToggleBtn" class="theme-toggle"><i class="fas fa-palette"></i> Ganti Warna</button>
+        </div>
+
+        <div class="menu-grid">
+            <button id="scanWifiBtn" class="menu-btn"><i class="fas fa-wifi"></i> Scan WiFi</button>
+            <button id="scanBarcodeBtn" class="menu-btn"><i class="fas fa-qrcode"></i> Scan Barcode</button>
+        </div>
+
+        <!-- Panel Scanner Dinamis -->
+        <div id="dynamicPanel" class="scanner-panel" style="display: none;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h3 id="panelTitle"><i class="fas fa-camera"></i> Mode Scanner</h3>
+                <button id="closePanelBtn" class="theme-toggle" style="padding: 5px 14px;"><i class="fas fa-times"></i> Tutup</button>
+            </div>
+            <div id="scanner-container"></div>
+            <div id="scanResultDisplay" class="scan-result"></div>
+            <button id="stopScanBtn" class="btn-stop-scan" style="display: none;"><i class="fas fa-stop"></i> Hentikan Scan</button>
+        </div>
+
+        <div id="specialResultArea"></div>
+
+        <!-- History dengan animasi -->
+        <div class="history-section">
+            <div class="history-header">
+                <h3><i class="fas fa-history"></i> Riwayat Scan <span id="historyCount" style="font-size:0.8rem;"></span></h3>
+                <button id="clearHistoryBtn" class="clear-history"><i class="fas fa-trash-alt"></i> Hapus Semua</button>
+            </div>
+            <ul id="historyList" class="history-list">
+                <li style="opacity:0.7; justify-content:center;"><i class="fas fa-database"></i> Belum ada scan</li>
+            </ul>
+        </div>
+        <footer>
+            <i class="fas fa-shield-alt"></i> WiFi Scanner By NandaDev
+        </footer>
+    </div>
+
+    <script>
+        // ---------- GLOBAL ----------
+        let currentScannerActive = false;
+        let currentScanMode = null;
+        let quaggaInitialized = false;
+        let historyData = [];
+
+        // Load & Save Storage
+        function loadHistoryFromStorage() {
+            const stored = localStorage.getItem("wifi_barcode_history_pro");
+            if(stored) {
+                try {
+                    historyData = JSON.parse(stored);
+                    renderHistoryWithAnim(false);
+                } catch(e) { historyData = []; renderHistoryWithAnim(false); }
+            } else {
+                historyData = [];
+                renderHistoryWithAnim(false);
+            }
+        }
+        function saveHistoryToStorage() {
+            localStorage.setItem("wifi_barcode_history_pro", JSON.stringify(historyData));
+        }
+
+        // Animasi tambah history dengan efek pop
+        function addHistory(type, rawValue, wifiPasswordObj = null) {
+            let displayValue = rawValue;
+            let extra = null;
+            if(type === "wifi" && wifiPasswordObj) {
+                extra = wifiPasswordObj;
+                displayValue = `📶 ${wifiPasswordObj.ssid || "Unknown"} | 🔑 ${wifiPasswordObj.password || "??"}`;
+            } else if(type === "barcode") {
+                displayValue = `🔲 ${rawValue.substring(0, 45)}${rawValue.length>45 ? '...' : ''}`;
+            } else {
+                displayValue = rawValue;
+            }
+            const newEntry = {
+                type: type,
+                raw: rawValue,
+                display: displayValue,
+                timestamp: new Date().toLocaleString(),
+                wifiDetail: extra
+            };
+            historyData.unshift(newEntry);
+            if(historyData.length > 35) historyData.pop();
+            saveHistoryToStorage();
+            renderHistoryWithAnim(true);
+            showToast(`${type === 'wifi' ? '📡 WiFi' : '📲 Barcode'} tersimpan di history!`, 1500);
+        }
+
+        function renderHistoryWithAnim(animateNew = false) {
+            const listEl = document.getElementById("historyList");
+            const countSpan = document.getElementById("historyCount");
+            if(!listEl) return;
+            if(historyData.length === 0) {
+                listEl.innerHTML = '<li style="opacity:0.7; justify-content:center;"><i class="fas fa-hourglass"></i> Belum ada scan</li>';
+                if(countSpan) countSpan.innerText = "";
+                return;
+            }
+            if(countSpan) countSpan.innerText = `(${historyData.length})`;
+            const fragment = document.createDocumentFragment();
+            historyData.forEach((item, idx) => {
+                const li = document.createElement("li");
+                li.setAttribute("data-idx", idx);
+                const typeSpan = document.createElement("span");
+                typeSpan.className = "history-type";
+                typeSpan.innerText = item.type === "wifi" ? "📶 WiFi" : "🔲 Barcode";
+                const valueSpan = document.createElement("span");
+                valueSpan.className = "history-value";
+                valueSpan.innerText = item.display;
+                const actionBtn = document.createElement("button");
+                actionBtn.className = "history-reuse";
+                actionBtn.innerHTML = '<i class="fas fa-redo-alt"></i>';
+                actionBtn.title = "Gunakan ulang";
+                actionBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    if(item.type === "wifi" && item.wifiDetail) {
+                        showWifiPasswordDialog(item.wifiDetail);
+                    } else if(item.type === "barcode") {
+                        openInChrome(item.raw);
+                        showToast(`Membuka: ${item.raw.substring(0, 35)}`, 1500);
+                    } else {
+                        alert("Data tidak valid");
+                    }
+                };
+                li.appendChild(typeSpan);
+                li.appendChild(valueSpan);
+                li.appendChild(actionBtn);
+                li.addEventListener("click", () => {
+                    if(item.type === "wifi" && item.wifiDetail) showWifiPasswordDialog(item.wifiDetail);
+                    else if(item.type === "barcode") openInChrome(item.raw);
+                    else alert(`Isi: ${item.raw}`);
+                });
+                fragment.appendChild(li);
+            });
+            listEl.innerHTML = "";
+            listEl.appendChild(fragment);
+            if(animateNew && historyData.length) {
+                const firstItem = listEl.firstChild;
+                if(firstItem) firstItem.style.animation = "listPop 0.4s cubic-bezier(0.2, 0.9, 0.6, 1.1)";
+            }
+        }
+
+        // Hapus semua dengan animasi
+        function clearHistoryWithAnimation() {
+            if(historyData.length === 0) {
+                showToast("History sudah kosong", 1000);
+                return;
+            }
+            const items = document.querySelectorAll("#historyList li");
+            if(items.length) {
+                let delay = 0;
+                items.forEach(item => {
+                    setTimeout(() => {
+                        item.classList.add("history-remove-animation");
+                    }, delay);
+                    delay += 50;
+                });
+                setTimeout(() => {
+                    historyData = [];
+                    saveHistoryToStorage();
+                    renderHistoryWithAnim(false);
+                    showToast("Semua history terhapus ✨", 1300);
+                }, delay + 100);
+            } else {
+                historyData = [];
+                saveHistoryToStorage();
+                renderHistoryWithAnim(false);
+            }
+        }
+
+        function showWifiPasswordDialog(wifiObj) {
+            const msg = `📡 Nama WiFi: ${wifiObj.ssid || "Tidak diketahui"}\n🔐 Password: ${wifiObj.password || "Tidak ditemukan / Tanpa password"}\n🔒 Keamanan: ${wifiObj.authType || "WPA/WPA2"}\n\nSalin password untuk koneksi.`;
+            alert(msg);
+        }
+
+        function openInChrome(url) {
+            let finalUrl = url.trim();
+            if(!finalUrl.startsWith("http://") && !finalUrl.startsWith("https://")) {
+                finalUrl = "https://" + finalUrl;
+            }
+            window.open(finalUrl, "_blank");
+        }
+
+        function showToast(msg, duration = 2000) {
+            let toast = document.createElement("div");
+            toast.className = "custom-toast";
+            toast.innerHTML = `<i class="fas fa-info-circle"></i> ${msg}`;
+            document.body.appendChild(toast);
+            setTimeout(() => {
+                toast.style.animation = "toastIn 0.2s reverse forwards";
+                setTimeout(() => toast.remove(), 300);
+            }, duration);
+        }
+
+        // STOP SCANNER
+        function stopScanner() {
+            if(quaggaInitialized) {
+                try { Quagga.stop(); } catch(e) {}
+                quaggaInitialized = false;
+            }
+            currentScannerActive = false;
+            const container = document.getElementById("scanner-container");
+            if(container) container.innerHTML = "";
+            const stopBtn = document.getElementById("stopScanBtn");
+            if(stopBtn) stopBtn.style.display = "none";
+        }
+
+        // SCAN WiFi QR
+        function startWifiQRScanner() {
+            const container = document.getElementById("scanner-container");
+            if(!container) return;
+            stopScanner();
+            container.innerHTML = '<div style="padding: 30px; text-align:center;"><i class="fas fa-camera fa-2x"></i><br/>Arahkan QR Code WiFi (WIFI:S:...)</div>';
+            Quagga.init({
+                inputStream: { type: "LiveStream", target: container, constraints: { facingMode: "environment", width: { ideal: 540 } } },
+                decoder: { readers: ["qrcode_reader"] },
+                locate: true
+            }, function(err) {
+                if(err) { container.innerHTML = `<div class="scan-result">❌ Kamera error: ${err}</div>`; return; }
+                Quagga.start();
+                quaggaInitialized = true;
+                currentScannerActive = true;
+                document.getElementById("stopScanBtn").style.display = "block";
+                Quagga.onDetected((result) => {
+                    const qrData = result.codeResult.code;
+                    if(qrData) {
+                        const wifiInfo = parseWifiQR(qrData);
+                        if(wifiInfo) {
+                            stopScanner();
+                            addHistory("wifi", qrData, wifiInfo);
+                            showWifiPasswordDialog(wifiInfo);
+                            const resultDiv = document.getElementById("scanResultDisplay");
+                            resultDiv.innerHTML = `<div class="wifi-detail"><i class="fas fa-check-circle"></i> WiFi Terdeteksi!<br/><strong>SSID:</strong> ${wifiInfo.ssid}<br/><strong>Password:</strong> ${wifiInfo.password}</div>`;
+                            setTimeout(() => {
+                                document.getElementById("dynamicPanel").style.display = "none";
+                                resetScanUI();
+                            }, 2800);
+                        } else {
+                            if(confirm("QR ini bukan format WiFi. Simpan sebagai barcode & buka Chrome?")) {
+                                addHistory("barcode", qrData, null);
+                                openInChrome(qrData);
+                                stopScanner();
+                                document.getElementById("dynamicPanel").style.display = "none";
+                                resetScanUI();
+                            }
+                        }
+                    }
+                });
+            });
+        }
+
+        function parseWifiQR(qrString) {
+            if(!qrString.startsWith("WIFI:")) return null;
+            let parts = qrString.substring(5).split(";");
+            let ssid = "", password = "", authType = "WPA";
+            for(let p of parts) {
+                if(p.startsWith("S:")) ssid = p.substring(2);
+                else if(p.startsWith("P:")) password = p.substring(2);
+                else if(p.startsWith("T:")) authType = p.substring(2);
+            }
+            if(ssid === "" && password === "") return null;
+            if(password === "") password = "(Tanpa Password / Open)";
+            return { ssid, password, authType };
+        }
+
+        // Scan barcode biasa
+        function startBarcodeScanner() {
+            const container = document.getElementById("scanner-container");
+            if(!container) return;
+            stopScanner();
+            container.innerHTML = '<div style="padding: 30px; text-align:center;"><i class="fas fa-barcode fa-2x"></i><br/>Scan Barcode / QR apapun</div>';
+            Quagga.init({
+                inputStream: { type: "LiveStream", target: container, constraints: { facingMode: "environment", width: { ideal: 540 } } },
+                decoder: { readers: ["code_128_reader", "ean_reader", "ean_8_reader", "code_39_reader", "qrcode_reader", "upc_reader", "pdf417_reader"] },
+                locate: true
+            }, function(err) {
+                if(err) { container.innerHTML = `<div class="scan-result">! Eror Membuka Kamera: ${err}</div>`; return; }
+                Quagga.start();
+                quaggaInitialized = true;
+                currentScannerActive = true;
+                document.getElementById("stopScanBtn").style.display = "block";
+                Quagga.onDetected((result) => {
+                    const code = result.codeResult.code;
+                    if(code) {
+                        stopScanner();
+                        addHistory("barcode", code, null);
+                        openInChrome(code);
+                        document.getElementById("scanResultDisplay").innerHTML = `<i class="fas fa-globe"></i> Barcode: ${code.substring(0, 60)}<br/>✅ Membuka Chrome ...`;
+                        setTimeout(() => {
+                            document.getElementById("dynamicPanel").style.display = "none";
+                            resetScanUI();
+                        }, 1500);
+                    }
+                });
+            });
+        }
+
+        function showScannerPanel(mode) {
+            const panel = document.getElementById("dynamicPanel");
+            const titleEl = document.getElementById("panelTitle");
+            const resultDiv = document.getElementById("scanResultDisplay");
+            resultDiv.innerHTML = "";
+            if(mode === 'wifi') {
+                titleEl.innerHTML = '<i class="fas fa-wifi"></i> Scan QR WiFi';
+                currentScanMode = 'wifi';
+                panel.style.display = "block";
+                startWifiQRScanner();
+            } else if(mode === 'barcode') {
+                titleEl.innerHTML = '<i class="fas fa-barcode"></i> Scan Barcode';
+                currentScanMode = 'barcode';
+                panel.style.display = "block";
+                startBarcodeScanner();
+            }
+        }
+
+        function resetScanUI() {
+            currentScanMode = null;
+            const panel = document.getElementById("dynamicPanel");
+            if(panel) panel.style.display = "none";
+            stopScanner();
+            const resultDiv = document.getElementById("scanResultDisplay");
+            if(resultDiv) resultDiv.innerHTML = "";
+        }
+
+        // LOADING SCREEN handle video custom mp4 
+        document.addEventListener("DOMContentLoaded", () => {
+            const loadingScreen = document.getElementById("loading-screen");
+            const videoElem = document.getElementById("loading-video");
+            const appDiv = document.getElementById("app");
+            function finishLoading() {
+                if(loadingScreen && appDiv) {
+                    loadingScreen.style.opacity = "0";
+                    loadingScreen.style.visibility = "hidden";
+                    setTimeout(() => { loadingScreen.style.display = "none"; appDiv.style.display = "block"; }, 800);
+                }
+            }
+            if(videoElem) {
+                videoElem.onended = finishLoading;
+                setTimeout(finishLoading, 4000);
+                videoElem.onerror = () => setTimeout(finishLoading, 1200);
+            } else { setTimeout(finishLoading, 1800); }
+            
+            loadHistoryFromStorage();
+            document.getElementById("scanWifiBtn").addEventListener("click", () => { resetScanUI(); showScannerPanel('wifi'); });
+            document.getElementById("scanBarcodeBtn").addEventListener("click", () => { resetScanUI(); showScannerPanel('barcode'); });
+            document.getElementById("closePanelBtn").addEventListener("click", () => resetScanUI());
+            document.getElementById("stopScanBtn").addEventListener("click", () => { stopScanner(); resetScanUI(); });
+            document.getElementById("clearHistoryBtn").addEventListener("click", () => clearHistoryWithAnimation());
+            
+            const themeBtn = document.getElementById("themeToggleBtn");
+            const body = document.body;
+            themeBtn.addEventListener("click", () => {
+                if(body.classList.contains("theme-dark")) {
+                    body.classList.remove("theme-dark");
+                    body.classList.add("theme-light");
+                    themeBtn.innerHTML = "<i class='fas fa-moon'></i> Dark Mode";
+                } else {
+                    body.classList.remove("theme-light");
+                    body.classList.add("theme-dark");
+                    themeBtn.innerHTML = "<i class='fas fa-sun'></i> White Mode";
+                }
+            });
+        });
+    </script>
+</body>
+</html>
